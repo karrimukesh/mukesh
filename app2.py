@@ -1,5 +1,5 @@
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 import os
 
 app = Flask(__name__)
@@ -24,35 +24,58 @@ def home():
     <h2>Welcome to grocery store</h2>
     <p>Python Flask Cloud Application</p>
     <a href="/products">View Products</a><br><br>
-    <a href="/cart">View Cart / Add Rice</a><br><br>
-    <a href="/order">Place Order</a>
+    <a href="/cart">View Cart</a><br><br>
+    <a href="/order">View Orders</a>
     """
 
 # View products
-@app.route("/products")
-def view_product():
+@app.route("/products", methods=["GET"])
+def view_products():
     return jsonify(products)
 
-# Add rice to cart
-@app.route("/cart")
+# Add product to cart
+@app.route("/cart", methods=["POST"])
 def add_cart():
-    cart.append(products[0])
+    data = request.get_json(silent=True) or {}
+    product_id = data.get("product_id")
+
+    product = next(
+        (p for p in products if p["id"] == product_id),
+        None
+    )
+
+    if product is None:
+        return jsonify({"message": "Product not found"}), 404
+
+    cart.append(product)
+
     return jsonify({
-        "message": "Rice added to cart",
+        "message": product["name"] + " added to cart",
         "cart": cart
+    }), 200
+
+# View cart
+@app.route("/cart", methods=["GET"])
+def view_cart():
+    total = sum(item["price"] for item in cart)
+
+    return jsonify({
+        "cart": cart,
+        "total": total
     })
 
 # Place order
-@app.route("/order")
+@app.route("/order", methods=["POST"])
 def place_order():
 
     if not cart:
-        return jsonify({"message": "Cart is empty"})
+        return jsonify({"message": "Cart is empty"}), 400
 
     total = sum(item["price"] for item in cart)
 
     order = {
         "order_id": len(orders) + 1,
+        "items": cart.copy(),
         "total": total,
         "status": "Order confirmed"
     }
@@ -60,12 +83,17 @@ def place_order():
     orders.append(order)
     cart.clear()
 
-    return jsonify(order)
+    return jsonify(order), 201
+
+# View all orders
+@app.route("/orders", methods=["GET"])
+def view_orders():
+    return jsonify(orders)
 
 # Run application
 if __name__ == "__main__":
     app.run(
         host="0.0.0.0",
-        port=int(os.environ.get("PORT", 5000))
+        port=int(os.environ.get("PORT", 5000)),
+        debug=False
     )
-
